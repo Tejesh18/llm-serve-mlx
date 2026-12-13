@@ -28,6 +28,9 @@ PROMPTS = [
 ]
 
 
+LONG_DOC = ("The quarterly report covers revenue, margins, segment performance, guidance, risks and capital returns. " * 120)
+
+
 def pct(xs: list[float], p: float) -> float:
     xs = sorted(xs)
     return xs[min(len(xs) - 1, int(round(p / 100 * (len(xs) - 1))))]
@@ -46,25 +49,33 @@ async def one(client: httpx.AsyncClient, url: str, prompt: str, max_tokens: int)
     return {"ttft": ttft or 0.0, "latency": time.perf_counter() - t0, "tokens": n}
 
 
-async def run(base: str, concurrency: int, total: int, max_tokens: int) -> dict:
+async def run(base: str, concurrency: int, total: int, max_tokens: int, long_every: int = 0) -> dict:
     sem = asyncio.Semaphore(concurrency)
     async with httpx.AsyncClient(timeout=None) as client:
         engine = (await client.get(f"{base}/health")).json()["engine"]
 
         async def task(i: int):
             async with sem:
-                return await one(client, f"{base}/v1/completions", PROMPTS[i % len(PROMPTS)], max_tokens)
+                prompt = PROMPTS[i % len(PROMPTS)]
+                if long_every and i % long_every == 0:  # mixed workload: some users send a long document
+                    prompt = LONG_DOC + "\nSummarize the report above in one sentence."
+                r = await one(client, f"{base}/v1/completions", prompt, max_tokens)
+                r["long"] = bool(long_every and i % long_every == 0)
+                return r
 
         t0 = time.perf_counter()
         rows = await asyncio.gather(*(task(i) for i in range(total)))
         wall = time.perf_counter() - t0
     toks = sum(r["tokens"] for r in rows)
+    short = [r for r in rows if not r.get("long")] or rows
     return {"engine": engine, "concurrency": concurrency, "requests": total, "max_tokens": max_tokens,
             "throughput_tok_s": round(toks / wall, 1), "wall_s": round(wall, 1),
             "ttft_p50_s": round(pct([r["ttft"] for r in rows], 50), 3), "ttft_p99_s": round(pct([r["ttft"] for r in rows], 99), 3),
             "latency_p50_s": round(pct([r["latency"] for r in rows], 50), 2),
             "latency_p99_s": round(pct([r["latency"] for r in rows], 99), 2),
-            "mean_tokens": round(statistics.mean(r["tokens"] for r in rows), 1)}
+            "mean_tokens": round(statistics.mean(r["tokens"] for r in rows), 1), "long_every": long_every,
+            "short_ttft_p50_s": round(pct([r["ttft"] for r in short], 50), 3),
+            "short_ttft_p99_s": round(pct([r["ttft"] for r in short], 99), 3)}
 
 
 def main() -> None:
@@ -73,10 +84,11 @@ def main() -> None:
     ap.add_argument("--concurrency", type=int, nargs="+", default=[1, 8, 16])
     ap.add_argument("--requests", type=int, default=32)
     ap.add_argument("--max-tokens", type=int, default=128)
+    ap.add_argument("--long-every", type=int, default=0, help="every Nth request sends a ~2,000-token document")
     a = ap.parse_args()
     out = Path(__file__).parent / "results.jsonl"
     for c in a.concurrency:
-        res = asyncio.run(run(a.url, c, a.requests, a.max_tokens))
+        res = asyncio.run(run(a.url, c, a.requests, a.max_tokens, a.long_every))
         print(json.dumps(res))
         with out.open("a") as f:
             f.write(json.dumps(res) + "\n")

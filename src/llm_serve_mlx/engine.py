@@ -118,3 +118,11 @@ class MLXBatchEngine(Engine):
 
 
 ENGINES = {"naive": NaiveEngine, "mlx-batch": MLXBatchEngine}
+
+
+def _chunked(*a, **k):  # imported lazily: scheduler.py imports this module
+    from .scheduler import ChunkedPrefillEngine
+    return ChunkedPrefillEngine(*a, **k)
+
+
+ENGINES["chunked-prefill"] = _chunked
