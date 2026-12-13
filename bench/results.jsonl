@@ -1,2 +1,5 @@
 {"engine": "naive", "concurrency": 1, "requests": 16, "max_tokens": 128, "throughput_tok_s": 25.8, "wall_s": 79.5, "ttft_p50_s": 0.123, "ttft_p99_s": 0.948, "latency_p50_s": 4.91, "latency_p99_s": 5.77, "mean_tokens": 128}
 {"engine": "naive", "concurrency": 8, "requests": 16, "max_tokens": 128, "throughput_tok_s": 24.8, "wall_s": 82.6, "ttft_p50_s": 35.82, "ttft_p99_s": 37.062, "latency_p50_s": 40.83, "latency_p99_s": 42.18, "mean_tokens": 128}
+{"engine": "mlx-batch", "concurrency": 1, "requests": 16, "max_tokens": 128, "throughput_tok_s": 25.7, "wall_s": 79.8, "ttft_p50_s": 0.14, "ttft_p99_s": 0.412, "latency_p50_s": 4.94, "latency_p99_s": 5.75, "mean_tokens": 128}
+{"engine": "mlx-batch", "concurrency": 8, "requests": 16, "max_tokens": 128, "throughput_tok_s": 118.7, "wall_s": 17.3, "ttft_p50_s": 0.743, "ttft_p99_s": 0.809, "latency_p50_s": 8.75, "latency_p99_s": 8.76, "mean_tokens": 128}
+{"engine": "mlx-batch", "concurrency": 16, "requests": 16, "max_tokens": 128, "throughput_tok_s": 185.5, "wall_s": 11.0, "ttft_p50_s": 1.276, "ttft_p99_s": 1.372, "latency_p50_s": 10.94, "latency_p99_s": 11.03, "mean_tokens": 128}

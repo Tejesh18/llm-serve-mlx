@@ -15,9 +15,14 @@ systems like vLLM serve many users at once, so I built a server and measured eac
 |---|---|---|---|---|
 | naive (one request at a time) | 1 | 25.8 | 0.12 s | 4.9 s |
 | naive (one request at a time) | 8 | 24.8 | 35.8 s | 40.8 s |
+| mlx-batch (continuous batching, reference) | 1 | 25.7 | 0.14 s | 4.9 s |
+| mlx-batch (continuous batching, reference) | 8 | **118.7** | **0.74 s** | 8.8 s |
+| mlx-batch (continuous batching, reference) | 16 | **185.5** | 1.28 s | 10.9 s |
 
 At 8 users the naive server's throughput doesn't move: requests wait in line, and the 8th waits 36 s for its first
-token. Batching rows are added as each stage lands.
+token. Continuous batching (new requests join the running batch between decode steps) gives **4.8x the throughput at
+8 users and 7.2x at 16**, and cuts time to first token at 8 users from 35.8 s to 0.74 s. The cost: each request's own
+latency rises (4.9 s to 8.8 s) because it now shares every decode step. Next: my own scheduler, aimed at tail TTFT.
 
 ## Run it
 
