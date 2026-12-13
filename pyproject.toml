@@ -1,0 +1,27 @@
+[project]
+name = "llm-serve-mlx"
+version = "0.1.0"
+description = "An LLM inference server for Apple Silicon with continuous batching and a paged KV-cache manager, benchmarked against naive serving"
+readme = "README.md"
+authors = [
+    { name = "Tejesh Annavarapu" },
+]
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.168.0",
+    "httpx>=0.29.0",
+    "mlx-lm>=0.32.2",
+    "uvicorn>=0.56.0",
+]
+
+[project.scripts]
+llm-serve-mlx = "llm_serve_mlx:main"
+
+[build-system]
+requires = ["uv_build>=0.13.13,<0.14.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+]
