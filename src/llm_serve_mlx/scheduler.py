@@ -11,6 +11,10 @@ Every iteration of the loop does two things:
 Why chunked: if a long prompt were processed in one go, every running request would stall until it finished; if
 prompts were only processed when the batch is idle, newcomers would wait. Bounding prefill per step keeps both moving.
 Finished requests are filtered out of the batch cache, so memory is freed as soon as a request completes.
+
+Performance: decode is pipelined like mlx-lm's generate loop. The next step's forward pass is queued on the GPU
+(mx.async_eval) before Python reads and streams the current step's tokens, so the GPU never waits on Python. Text is
+built with each request's own streaming detokenizer, so a token costs the same at position 500 as at position 5.
 """
 from __future__ import annotations
 
@@ -39,9 +43,9 @@ class Request:
     out: asyncio.Queue
     done_prefill: int = 0
     cache: list = field(default_factory=list)
-    generated: list[int] = field(default_factory=list)
-    sent: str = ""
-    last: int = 0
+    generated: int = 0
+    detok: object = None
+    streamed_first: bool = False  # its first token was streamed at prefill; the pipeline must not emit it again
     arrived: float = field(default_factory=time.perf_counter)
 
 
@@ -59,6 +63,7 @@ class ChunkedPrefillEngine(Engine):
         self.waiting: deque[Request] = deque()
         self.active: list[Request] = []
         self.batch_cache: list | None = None
+        self.pending = None  # tokens of the step in flight (lazy mx.array, one per active request)
         threading.Thread(target=self._loop, daemon=True).start()
 
     # ---- streaming helpers -------------------------------------------------------------------------------
@@ -66,12 +71,12 @@ class ChunkedPrefillEngine(Engine):
         """Stream one token; returns True if the request is finished."""
         if token in self.eos:
             return True
-        r.generated.append(token)
-        text = self.tok.decode(r.generated)
-        if len(text) > len(r.sent) and not text.endswith("�"):  # only whole characters
-            r.loop.call_soon_threadsafe(r.out.put_nowait, Token(text[len(r.sent):]))
-            r.sent = text
-        return len(r.generated) >= r.max_tokens
+        r.generated += 1
+        r.detok.add_token(token)
+        seg = r.detok.last_segment
+        if seg:
+            r.loop.call_soon_threadsafe(r.out.put_nowait, Token(seg))
+        return r.generated >= r.max_tokens
 
     def _finish(self, r: Request) -> None:
         r.loop.call_soon_threadsafe(r.out.put_nowait, None)
@@ -95,6 +100,8 @@ class ChunkedPrefillEngine(Engine):
         chunk = r.prompt[r.done_prefill:r.done_prefill + PREFILL_CHUNK]
         logits = self.model(mx.array([chunk]), cache=r.cache)
         r.done_prefill += len(chunk)
+        if r.detok is None:
+            r.detok = self.tok.detokenizer  # a fresh streaming detokenizer per request
         if r.done_prefill < len(r.prompt):
             mx.eval([c.state for c in r.cache])
             return  # more of this prompt next iteration; decode keeps running meanwhile
@@ -103,7 +110,6 @@ class ChunkedPrefillEngine(Engine):
         if self._emit(r, first):
             self._finish(r)
             return
-        r.last = first
         from mlx_lm.models.cache import BatchKVCache
         single = [BatchKVCache.merge([c]) for c in r.cache]
         if self.batch_cache is None:
@@ -112,28 +118,39 @@ class ChunkedPrefillEngine(Engine):
             for big, one in zip(self.batch_cache, single):
                 big.extend(one)
         r.cache = []  # now lives in the batch cache
+        r.streamed_first = True
         self.active.append(r)
+        nxt = mx.array([first])  # its next decode input joins the step in flight, in the same row order as the cache
+        self.pending = nxt if self.pending is None else mx.concatenate([self.pending, nxt])
 
     def _decode_step(self) -> None:
         if not self.active:
             return
-        x = mx.array([[r.last] for r in self.active])
-        logits = self.model(x, cache=self.batch_cache)
-        toks = mx.argmax(logits[:, -1, :], axis=-1).tolist()
+        # queue the next forward pass on the GPU first, using the (still lazy) tokens of the step in flight
+        logits = self.model(self.pending[:, None], cache=self.batch_cache)
+        nxt = mx.argmax(logits[:, -1, :], axis=-1)
+        mx.async_eval(nxt)
+        # meanwhile, stream the tokens of the step that just finished
         keep = []
-        for i, (r, t) in enumerate(zip(self.active, toks)):
+        for i, (r, t) in enumerate(zip(self.active, self.pending.tolist())):
+            if r.streamed_first:  # this row's token is the first token, already streamed at prefill
+                r.streamed_first = False
+                keep.append(i)
+                continue
             if self._emit(r, int(t)):
                 self._finish(r)
             else:
-                r.last = int(t)
                 keep.append(i)
-        if len(keep) < len(self.active):
-            self.active = [self.active[i] for i in keep]
-            if keep:
-                for c in self.batch_cache:
-                    c.filter(keep)  # free finished requests' KV memory now
-            else:
-                self.batch_cache = None
+        if len(keep) == len(self.active):
+            self.pending = nxt
+            return
+        self.active = [self.active[i] for i in keep]
+        if not keep:
+            self.batch_cache, self.pending = None, None
+            return
+        for c in self.batch_cache:
+            c.filter(keep)  # free finished requests' KV memory now
+        self.pending = nxt[mx.array(keep)]  # their extra speculative token is simply dropped
 
     def _loop(self) -> None:
         while True:
