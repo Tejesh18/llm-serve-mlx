@@ -1,0 +1,9 @@
+name: tests
+on: [push, pull_request]
+jobs:
+  test:
+    runs-on: macos-14  # Apple Silicon runner: MLX needs Metal
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync && uv run pytest -q   # model tests are skipped unless RUN_MODEL_TESTS=1
