@@ -64,6 +64,19 @@ flowchart LR
 - **`bench/bench.py`**: async load generator measuring throughput, time to first token and latency percentiles, with
   an optional mixed workload of long documents.
 
+## OpenAI-style chat with tool calling
+
+`POST /v1/chat/completions` takes OpenAI-style `messages` and `tools`, renders them with the model's own chat template,
+and parses Qwen3's `<tool_call>` output back into OpenAI `tool_calls`, so agents and OpenAI clients can run on this
+server. My [local-agent](https://github.com/Tejesh18/local-agent) uses it.
+
+```bash
+curl -s localhost:8000/v1/chat/completions -H 'Content-Type: application/json' -d '{
+  "messages": [{"role": "user", "content": "What is in notes/?"}],
+  "tools": [{"type": "function", "function": {"name": "list_dir", "description": "List a folder",
+             "parameters": {"type": "object", "properties": {"path": {"type": "string"}}}}}]}'
+```
+
 ## Run it
 
 ```bash
