@@ -37,7 +37,7 @@ What the numbers say:
   together in 2,048-token steps, so short requests queue behind long ones. Mine processes at most 256 prompt tokens per
   loop and interleaves them with decode steps, so short requests get their first token **12x sooner (p50)** and
   **3.2x sooner (p99)**, with **2.2x the throughput**.
-- **mlx-lm wins on uniform short prompts** (8-15% more throughput, tighter tail TTFT), because it prefills several
+- **mlx-lm wins on uniform short prompts** (8-17% more throughput, tighter tail TTFT), because it prefills several
   prompts in one batched pass while mine prefills one prompt at a time. Batched prefill of several short prompts per
   step is the obvious next change.
 
