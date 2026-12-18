@@ -1,10 +1,19 @@
 [project]
 name = "llm-serve-mlx"
 version = "0.1.0"
-description = "An LLM inference server for Apple Silicon with continuous batching and a paged KV-cache manager, benchmarked against naive serving"
+description = "LLM inference server for Apple Silicon with a chunked-prefill continuous-batching scheduler, benchmarked against naive serving and mlx-lm batching"
 readme = "README.md"
 authors = [
     { name = "Tejesh Annavarapu" },
+]
+license = "MIT"
+license-files = ["LICENSE"]
+keywords = ["llm", "inference", "mlx", "apple-silicon", "continuous-batching", "openai-api"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Operating System :: MacOS",
+    "Programming Language :: Python :: 3",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
 ]
 requires-python = ">=3.12"
 dependencies = [
@@ -13,6 +22,10 @@ dependencies = [
     "mlx-lm>=0.32.2",
     "uvicorn>=0.56.0",
 ]
+
+[project.urls]
+Homepage = "https://github.com/Tejesh18/llm-serve-mlx"
+Issues = "https://github.com/Tejesh18/llm-serve-mlx/issues"
 
 [project.scripts]
 llm-serve-mlx = "llm_serve_mlx:main"

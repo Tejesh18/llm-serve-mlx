@@ -7,7 +7,7 @@
     MLXBatchEngine  the reference: mlx-lm's BatchGenerator (continuous batching) driven by one background loop
                   that admits new requests between decode steps and streams each token to its own client.
 
-Later stages add an engine with its own scheduler and a paged KV-cache manager, measured against both.
+Stage 2 adds an engine with its own chunked-prefill scheduler (scheduler.py), measured against both.
 """
 from __future__ import annotations
 

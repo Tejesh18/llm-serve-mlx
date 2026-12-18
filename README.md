@@ -79,6 +79,17 @@ curl -s localhost:8000/v1/chat/completions -H 'Content-Type: application/json' -
 
 ## Run it
 
+Install it (Apple Silicon, Python 3.12+) and start the server:
+
+```bash
+pip install llm-serve-mlx          # or: uv tool install llm-serve-mlx
+llm-serve-mlx --model mlx-community/Qwen3-8B-4bit --port 8000
+```
+
+`--engine` picks the scheduler: `chunked-prefill` (default), `mlx-batch` or `naive`.
+
+From a clone, to run the benchmarks and tests:
+
 ```bash
 uv sync
 ENGINE=chunked-prefill uv run uvicorn llm_serve_mlx.server:app --port 8000   # or naive, mlx-batch
