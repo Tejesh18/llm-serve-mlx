@@ -1,0 +1,19 @@
+name: publish
+
+# Push a tag like v0.1.0 to publish that version to PyPI.
+# Uses PyPI Trusted Publishing: no API token is stored anywhere.
+on:
+  push:
+    tags: ["v*"]
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv build
+      - run: uv publish --trusted-publishing always
